@@ -1,2 +1,2 @@
-last_checked: 2026-12-06T14:52:48Z
+last_checked: 2026-12-07T17:53:01Z
 upstream_latest: 1.2.0
