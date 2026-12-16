@@ -15,7 +15,7 @@ docker build --build-arg BNGBLASTER_VERSION=0.9.25 -t veesixnetworks/bngblaster:
 
 ## DPDK
 
-`veesixnetworks/bngblaster:<version>-dpdk` is BNG Blaster built from source with its DPDK I/O mode, which upstream marks experimental and leaves out of its packages. It is a separate tag: it carries DPDK and the NIC libraries, and the host needs hugepages. Built from 1.3.0 on, with the drivers for ConnectX (mlx5), Intel ixgbe, i40e, ice and iavf, and virtio.
+`veesixnetworks/bngblaster:<version>-dpdk` is BNG Blaster built from source with its DPDK I/O mode, which upstream marks experimental and leaves out of its packages. It is a separate tag: it carries DPDK and the NIC libraries, and the host needs hugepages. It carries the drivers for ConnectX (mlx5), Intel ixgbe, i40e, ice and iavf, and virtio.
 
 ```bash
 docker build -f Dockerfile.dpdk -t veesixnetworks/bngblaster:1.3.0-dpdk .
