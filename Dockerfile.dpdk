@@ -1,0 +1,59 @@
+# BNG Blaster built from source with its DPDK I/O mode, which the
+# upstream packages do not carry. A separate image: it holds DPDK and
+# the NIC libraries, and needs hugepages on the host.
+FROM debian:trixie-slim AS build
+
+ARG BNGBLASTER_VERSION=1.3.0
+ARG DPDK_VERSION=25.11
+ARG LIBDICT_VERSION=1.0.7
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl xz-utils unzip git build-essential cmake meson ninja-build pkg-config \
+    python3-pyelftools libnuma-dev libibverbs-dev libssl-dev libjansson-dev libpcap-dev libncurses-dev
+
+# The drivers of the cards a tester is likely to hold: ConnectX,
+# Intel's 10, 40 and 100G families, and virtio.
+RUN curl -fsSL "https://fast.dpdk.org/rel/dpdk-${DPDK_VERSION}.tar.xz" | tar xJ -C /opt \
+    && cd "/opt/dpdk-${DPDK_VERSION}" \
+    && meson setup build -Dprefix=/usr/local -Dlibdir=lib -Denable_driver_sdk=true -Dplatform=generic \
+        -Ddisable_apps='*' -Dtests=false \
+        -Denable_drivers=bus/pci,bus/auxiliary,bus/vdev,mempool/ring,common/mlx5,net/mlx5,common/iavf,net/intel/ixgbe,net/intel/i40e,net/intel/ice,net/intel/iavf,net/virtio \
+    && ninja -C build && ninja -C build install && ldconfig
+
+RUN cd /tmp \
+    && curl -fsSLO "https://github.com/rtbrick/libdict/releases/download/${LIBDICT_VERSION}/libdict-trixie.zip" \
+    && unzip libdict-trixie.zip \
+    && dpkg -i "libdict_${LIBDICT_VERSION}_amd64.deb" "libdict-dev_${LIBDICT_VERSION}_amd64.deb" \
+    && cp "libdict_${LIBDICT_VERSION}_amd64.deb" /opt/libdict.deb
+
+RUN git clone --depth 1 --branch "${BNGBLASTER_VERSION}" https://github.com/rtbrick/bngblaster.git /opt/bngblaster \
+    && cmake -S /opt/bngblaster -B /opt/bngblaster/build -DBNGBLASTER_DPDK=on \
+        -DBNGBLASTER_VERSION="${BNGBLASTER_VERSION}" -DCMAKE_BUILD_TYPE=Release \
+    && make -C /opt/bngblaster/build -j"$(nproc)" \
+    && make -C /opt/bngblaster/build install \
+    && find /usr/local/lib -name '*.a' -delete
+
+FROM debian:trixie-slim
+
+LABEL org.opencontainers.image.title="BNG Blaster with DPDK"
+LABEL org.opencontainers.image.description="Unofficial Docker image for RTBrick BNG Blaster, built from source with its DPDK I/O mode."
+LABEL org.opencontainers.image.source="https://github.com/rtbrick/bngblaster"
+LABEL org.opencontainers.image.licenses="BSD-3-Clause"
+LABEL org.opencontainers.image.author="Brandon Spendlove"
+
+COPY --from=build /opt/libdict.deb /tmp/libdict.deb
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    iproute2 iputils-ping python3 pciutils \
+    libnuma1 libibverbs1 ibverbs-providers libssl3t64 libjansson4 libpcap0.8t64 libncurses6 \
+    /tmp/libdict.deb \
+    && rm -f /tmp/libdict.deb && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /usr/local/lib/ /usr/local/lib/
+COPY --from=build /usr/bin/bngblaster /usr/bin/bngblaster-cli /usr/bin/bgpupdate /usr/bin/ldpupdate /usr/bin/lspgen /usr/bin/
+COPY LICENSE-bngblaster /LICENSE
+
+RUN ldconfig && bngblaster -v | grep -q dpdk
+
+WORKDIR /config
+
+CMD ["sleep", "infinity"]

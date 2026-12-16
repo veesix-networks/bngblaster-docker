@@ -9,6 +9,10 @@ on:
         description: "BNG Blaster version to build (e.g. 0.9.30)"
         required: true
         type: string
+      dpdk_only:
+        description: "Build only the -dpdk image of a version already published"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -89,6 +93,7 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Build and push
+        if: inputs.dpdk_only != true
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -120,3 +125,16 @@ jobs:
           \`\`\`
           docker pull veesixnetworks/bngblaster:${VERSION}
           \`\`\`"
+
+      # Last: built from source, so the step most likely to fail on a
+      # new upstream release, and the plain image is out by then.
+      - name: Build and push the DPDK image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.dpdk
+          push: true
+          build-args: |
+            BNGBLASTER_VERSION=${{ steps.version.outputs.version }}
+          tags: |
+            veesixnetworks/bngblaster:${{ steps.version.outputs.version }}-dpdk
